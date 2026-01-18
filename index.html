@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>AR.js Chroma Key Video</title>
+    <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+
+    <script>
+      AFRAME.registerShader('chromakey', {
+        schema: {
+          src: {type: 'map'},
+          color: {default: {x: 0.0, y: 1.0, z: 0.0}, type: 'vec3', is: 'uniform'}, // 抜きたい色（今回は緑）
+          threshold: {default: 0.1, is: 'uniform'} // しきい値（色の許容範囲）
+        },
+
+        init: function (data) {
+          this.material = new THREE.ShaderMaterial({
+            uniforms: {
+              src: { type: 't', value: null },
+              color: { type: 'v3', value: new THREE.Vector3(data.color.x, data.color.y, data.color.z) },
+              threshold: { type: 'f', value: data.threshold }
+            },
+            vertexShader: `
+              varying vec2 vUv;
+              void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+              }
+            `,
+            fragmentShader: `
+              uniform sampler2D src;
+              uniform vec3 color;
+              uniform float threshold;
+              varying vec2 vUv;
+              void main() {
+                vec4 texel = texture2D(src, vUv);
+                // 指定した色（緑）と現在のピクセルの色の距離を計算
+                float distance = length(texel.rgb - color);
+                float alpha = 1.0;
+                // しきい値より近ければ透明にする
+                if (distance < threshold) alpha = 0.0;
+                gl_FragColor = vec4(texel.rgb, alpha);
+              }
+            `,
+            transparent: true
+          });
+          
+          // テクスチャ（動画）の更新設定
+          this.update(data);
+        },
+
+        update: function (data) {
+          this.material.uniforms.src.value = data.src;
+          this.material.uniforms.color.value.set(data.color.x, data.color.y, data.color.z);
+          this.material.uniforms.threshold.value = data.threshold;
+        }
+      });
+
+      // 画面タップで動画を再生するコンポーネント
+      AFRAME.registerComponent('click-to-play', {
+        init: function () {
+          const video = document.querySelector('#video-asset');
+          window.addEventListener('click', function () {
+            if (video.paused) {
+              video.play();
+            }
+          });
+          window.addEventListener('touchstart', function () {
+            if (video.paused) {
+              video.play();
+            }
+          });
+        }
+      });
+    </script>
+  </head>
+
+  <body style="margin: 0; overflow: hidden;">
+    <a-scene embedded arjs click-to-play renderer="logarithmicDepthBuffer: true;">
+      
+      <a-assets>
+        <video 
+          id="video-asset" 
+          src="test.mp4" 
+          preload="auto" 
+          loop 
+          crossorigin="anonymous" 
+          playsinline 
+          webkit-playsinline>
+        </video>
+      </a-assets>
+
+      <a-marker preset="hiro">
+        <a-plane 
+          position="0 0.5 0" 
+          rotation="-90 0 0" 
+          width="1.6" 
+          height="0.9"
+          material="shader: chromakey; src: #video-asset; color: 0.1 0.9 0.2; threshold: 0.2;">
+        </a-plane>
+      </a-marker>
+
+      <a-entity camera></a-entity>
+    </a-scene>
+  </body>
+</html>
